@@ -217,6 +217,41 @@ class SettingsWindow(ctk.CTkToplevel):
             self._sys_dev.set(names[0])
 
     # ------------------------------------------------------------------ #
+    #  Hot-plug: called from DeviceMonitor thread on device change        #
+    # ------------------------------------------------------------------ #
+
+    def on_device_change(self) -> None:
+        """Thread-safe: schedule dropdown refresh on the tkinter main thread."""
+        try:
+            self.after(0, self._refresh_devices_hotplug)
+        except Exception:
+            pass
+
+    def _refresh_devices_hotplug(self) -> None:
+        """Refresh both dropdowns, keeping the current selection if still present."""
+        current_mic = self._mic.get()
+        current_sys = self._sys_dev.get()
+        self._refresh_mics(select=current_mic)
+        self._refresh_sys(select=current_sys)
+        # brief visual hint
+        self._hotplug_hint()
+
+    def _hotplug_hint(self) -> None:
+        """Flash a small label for 2 s to let the user know the list was updated."""
+        try:
+            if hasattr(self, "_hotplug_label") and self._hotplug_label.winfo_exists():
+                return
+            self._hotplug_label = ctk.CTkLabel(
+                self, text="⟳ Список устройств обновлён", text_color="gray60"
+            )
+            self._hotplug_label.grid(
+                row=100, column=0, columnspan=3, pady=(0, 4)
+            )
+            self.after(2000, self._hotplug_label.destroy)
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------------ #
     #  Hotkey capture                                                      #
     # ------------------------------------------------------------------ #
 

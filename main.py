@@ -11,9 +11,11 @@ sys.path.insert(0, str(Path(__file__).parent))
 import customtkinter as ctk  # type: ignore
 
 from src.audio.capture import AudioCapture
+from src.audio.hotplug import DeviceMonitor
 from src.config import Config, load_config, save_config
 from src.hotkey import HotkeyManager
 from src.logger import TranscriptionLogger
+from src.shortcut import create_desktop_shortcut
 from src.transcriber import Transcriber
 from src.tray import TrayApp
 from src.ui.settings import SettingsWindow
@@ -47,6 +49,7 @@ class App:
         self._logger: TranscriptionLogger | None = None
         self._hotkey_mgr = HotkeyManager()
         self._settings_win: SettingsWindow | None = None
+        self._device_monitor = DeviceMonitor(on_change=self._on_device_change)
 
         # Hidden root tk window — required for CTkToplevel to work
         self._root = ctk.CTk()
@@ -68,8 +71,14 @@ class App:
     def run(self) -> None:
         self._register_hotkey()
 
+        # Desktop shortcut (Windows only, silent no-op on other OS)
+        threading.Thread(target=create_desktop_shortcut, daemon=True).start()
+
         # Load model in background thread
         threading.Thread(target=self._init_transcriber, daemon=True).start()
+
+        # Hot-plug monitor
+        self._device_monitor.start()
 
         # Tray blocks — run it in its own thread so tk mainloop can run too
         tray_thread = threading.Thread(target=self._tray.run, daemon=True)
@@ -134,8 +143,21 @@ class App:
 
     def _on_quit(self) -> None:
         self._on_stop()
+        self._device_monitor.stop()
         self._hotkey_mgr.unregister()
         self._root.after(0, self._root.quit)
+
+    # ------------------------------------------------------------------ #
+    #  Hot-plug                                                            #
+    # ------------------------------------------------------------------ #
+
+    def _on_device_change(self) -> None:
+        """Called from DeviceMonitor thread when audio devices change."""
+        if self._settings_win is not None:
+            try:
+                self._settings_win.on_device_change()
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------ #
     #  Settings                                                            #
