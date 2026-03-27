@@ -88,7 +88,8 @@ class AudioCapture:
             for i, d in enumerate(sd.query_devices()):
                 if d["name"] == self.mic_device and d["max_input_channels"] > 0:
                     device_index = i
-                    break
+                    if d["hostapi"] != 0:  # пропускаем MME (hostapi=0), предпочитаем WASAPI/DirectSound
+                        break
 
         def callback(indata, frames, time_info, status):
             if self._running and not self._paused:
